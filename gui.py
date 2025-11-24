@@ -1,14 +1,8 @@
 """
 Графический интерфейс для системы бронирования ресторана
 """
-import sys
-import io
-
-# Исправление кодировки для Windows
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-
 import tkinter as tk
-from tkinter import ttk, messagebox, scrolledtext
+from tkinter import ttk, messagebox
 from datetime import datetime, timedelta
 from backend import *
 
@@ -29,10 +23,6 @@ class RestaurantBookingGUI:
         self.create_users_tab()
         self.create_tables_tab()
         self.create_bookings_tab()
-        self.create_auth_tab()
-        
-        # Переменная для хранения текущего пользователя
-        self.current_user = None
         
     def create_users_tab(self):
         """Вкладка управления пользователями"""
@@ -324,37 +314,6 @@ class RestaurantBookingGUI:
         
         self.refresh_bookings_list()
     
-    def create_auth_tab(self):
-        """Вкладка аутентификации"""
-        frame = ttk.Frame(self.notebook)
-        self.notebook.add(frame, text="🔐 Вход")
-        
-        # Центрируем форму
-        center_frame = ttk.Frame(frame)
-        center_frame.place(relx=0.5, rely=0.5, anchor='center')
-        
-        ttk.Label(center_frame, text="Аутентификация", font=('Arial', 16, 'bold')).pack(pady=20)
-        
-        # Форма входа
-        login_frame = ttk.LabelFrame(center_frame, text="Вход в систему", padding=20)
-        login_frame.pack(padx=20, pady=20)
-        
-        ttk.Label(login_frame, text="Email:").grid(row=0, column=0, sticky='w', pady=5)
-        self.auth_email = ttk.Entry(login_frame, width=30)
-        self.auth_email.grid(row=0, column=1, pady=5)
-        
-        ttk.Label(login_frame, text="Пароль:").grid(row=1, column=0, sticky='w', pady=5)
-        self.auth_password = ttk.Entry(login_frame, width=30, show='*')
-        self.auth_password.grid(row=1, column=1, pady=5)
-        
-        ttk.Button(login_frame, text="Войти", command=self.login_action).grid(row=2, columnspan=2, pady=10)
-        
-        # Информация о текущем пользователе
-        self.auth_info = ttk.Label(center_frame, text="Не авторизован", font=('Arial', 12))
-        self.auth_info.pack(pady=10)
-        
-        ttk.Button(center_frame, text="Выйти", command=self.logout_action).pack(pady=5)
-    
     # ================ ДЕЙСТВИЯ ДЛЯ ПОЛЬЗОВАТЕЛЕЙ ================
     
     def create_user_action(self):
@@ -606,8 +565,13 @@ class RestaurantBookingGUI:
                 messagebox.showinfo("Успех", f"Бронирование #{booking['booking_id']} создано!")
                 self.refresh_bookings_list()
                 self.clear_booking_form()
+            else:
+                messagebox.showerror("Ошибка", "Не удалось создать бронирование")
+        except ValueError as e:
+            # Ошибки валидации и доступности стола
+            messagebox.showerror("Ошибка бронирования", str(e))
         except Exception as e:
-            messagebox.showerror("Ошибка", str(e))
+            messagebox.showerror("Ошибка", f"Произошла ошибка: {str(e)}")
     
     def confirm_booking_action(self):
         selected = self.bookings_tree.selection()
@@ -726,27 +690,6 @@ class RestaurantBookingGUI:
         except Exception as e:
             messagebox.showerror("Ошибка", str(e))
     
-    # ================ ДЕЙСТВИЯ АУТЕНТИФИКАЦИИ ================
-    
-    def login_action(self):
-        email = self.auth_email.get()
-        password = self.auth_password.get()
-        
-        user = authenticate_user(email, password)
-        if user:
-            self.current_user = user
-            self.auth_info.config(text=f"Вошел: {user['first_name']} {user['last_name']} ({user['role']})")
-            messagebox.showinfo("Успех", f"Добро пожаловать, {user['first_name']}!")
-            self.auth_password.delete(0, 'end')
-        else:
-            messagebox.showerror("Ошибка", "Неверные данные для входа")
-    
-    def logout_action(self):
-        self.current_user = None
-        self.auth_info.config(text="Не авторизован")
-        self.auth_email.delete(0, 'end')
-        self.auth_password.delete(0, 'end')
-        messagebox.showinfo("Выход", "Вы вышли из системы")
 
 
 def main():

@@ -82,32 +82,32 @@ class PostgresDriver:
     @contextmanager
     def get_cursor(self, dict_cursor: bool = True):
         """
-        Context manager для получения курсора
+        Context manager для получения курсора с транзакцией
         
         Args:
             dict_cursor: Если True, возвращает RealDictCursor (результаты как словари)
         
         Yields:
             Курсор для выполнения запросов
-        """
-        cursor = None
-        try:
-            if not self.is_connected():
-                self.connect()
             
+        Note:
+            Использует транзакцию на уровне connection. При успешном выполнении
+            автоматически делает commit, при ошибке - rollback.
+        """
+        if not self.is_connected():
+            self.connect()
+        
+        # Используем транзакцию на уровне connection
+        # psycopg2 автоматически делает commit при успешном выходе и rollback при ошибке
+        with self.connection:
             if dict_cursor:
                 cursor = self.connection.cursor(cursor_factory=RealDictCursor)
             else:
                 cursor = self.connection.cursor()
             
-            yield cursor
-            self.connection.commit()
-        except (Exception, Error) as error:
-            if self.connection:
-                self.connection.rollback()
-            raise error
-        finally:
-            if cursor:
+            try:
+                yield cursor
+            finally:
                 cursor.close()
     
     # ==================== CREATE (INSERT) ====================

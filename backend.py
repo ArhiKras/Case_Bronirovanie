@@ -2,12 +2,6 @@
 Backend для системы бронирования ресторана.
 Управление созданием таблиц и бизнес-логикой.
 """
-import sys
-import io
-
-# Исправление кодировки для Windows
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-
 from postgres_driver import PostgresDriver
 from psycopg2 import Error as PsycopgError
 
@@ -15,6 +9,15 @@ from psycopg2 import Error as PsycopgError
 import models.users as users_model
 import models.tables as tables_model
 import models.booking as booking_model
+
+
+def safe_print(*args, **kwargs):
+    """Безопасный вывод, который не вызывает ошибок при закрытом stdout"""
+    try:
+        print(*args, **kwargs)
+    except (ValueError, OSError, AttributeError):
+        # Игнорируем ошибки вывода (закрытый stdout, проблемы с кодировкой)
+        pass
 
 
 def create_tables():
@@ -167,10 +170,17 @@ def drop_all_tables():
         
         for table in tables_to_drop:
             try:
-                db.execute(f"DROP TABLE IF EXISTS {table} CASCADE", fetch=False)
+                # Используем параметризованный запрос через sql.Identifier
+                from psycopg2 import sql
+                query = sql.SQL("DROP TABLE IF EXISTS {} CASCADE").format(
+                    sql.Identifier(table)
+                )
+                # Выполняем через курсор с транзакцией
+                with db.get_cursor(dict_cursor=False) as cursor:
+                    cursor.execute(query)
                 print(f"✓ Таблица {table} удалена")
             except Exception as e:
-                print(f"✗ Ошибка при удалении {table}: {e}")
+                safe_print(f"✗ Ошибка при удалении {table}: {e}")
         
         print("\n✓ Все таблицы удалены")
         
@@ -232,12 +242,12 @@ def create_user(email: str, password: str, first_name: str, last_name: str,
         
         # Вставляем в БД
         result = db.insert('users', data, returning='*')
-        print(f"✓ Пользователь создан: {result['email']}")
+        safe_print(f"✓ Пользователь создан: {result['email']}")
         
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка создания пользователя: {e}")
+        safe_print(f"✗ Ошибка создания пользователя: {e}")
         return None
     
     finally:
@@ -271,7 +281,7 @@ def get_user(user_id: int = None, email: str = None):
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка получения пользователя: {e}")
+        safe_print(f"✗ Ошибка получения пользователя: {e}")
         return None
     
     finally:
@@ -308,7 +318,7 @@ def list_users(status: str = None, role: str = None, limit: int = 100):
         return results
         
     except Exception as e:
-        print(f"✗ Ошибка получения списка пользователей: {e}")
+        safe_print(f"✗ Ошибка получения списка пользователей: {e}")
         return []
     
     finally:
@@ -343,12 +353,12 @@ def update_user(user_id: int, **kwargs):
                                 id_column='user_id', returning='*')
         
         if result:
-            print(f"✓ Пользователь {user_id} обновлен")
+            safe_print(f"✓ Пользователь {user_id} обновлен")
         
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка обновления пользователя: {e}")
+        safe_print(f"✗ Ошибка обновления пользователя: {e}")
         return None
     
     finally:
@@ -375,13 +385,13 @@ def delete_user(user_id: int):
                                 id_column='user_id', returning='user_id')
         
         if result:
-            print(f"✓ Пользователь {user_id} удален")
+            safe_print(f"✓ Пользователь {user_id} удален")
             return True
         
         return False
         
     except Exception as e:
-        print(f"✗ Ошибка удаления пользователя: {e}")
+        safe_print(f"✗ Ошибка удаления пользователя: {e}")
         return False
     
     finally:
@@ -411,18 +421,18 @@ def authenticate_user(email: str, password: str):
         result = db.select_one('users', where={'email': email})
         
         if not result:
-            print("✗ Пользователь не найден")
+            safe_print("✗ Пользователь не найден")
             return None
         
         # Создаем объект User и проверяем пароль
         user = User.from_dict(result)
         
         if not user.verify_password(password):
-            print("✗ Неверный пароль")
+            safe_print("✗ Неверный пароль")
             return None
         
         if user.status != "active":
-            print(f"✗ Аккаунт не активен (статус: {user.status})")
+            safe_print(f"✗ Аккаунт не активен (статус: {user.status})")
             return None
         
         # Обновляем last_login
@@ -432,12 +442,12 @@ def authenticate_user(email: str, password: str):
         
         # Возвращаем данные без пароля
         user_data = user.to_dict(include_password=False)
-        print(f"✓ Аутентификация успешна: {user.email}")
+        safe_print(f"✓ Аутентификация успешна: {user.email}")
         
         return user_data
         
     except Exception as e:
-        print(f"✗ Ошибка аутентификации: {e}")
+        safe_print(f"✗ Ошибка аутентификации: {e}")
         return None
     
     finally:
@@ -510,12 +520,12 @@ def create_table_entry(table_number: str, capacity: int,
         }
         
         result = db.insert('tables', data, returning='*')
-        print(f"✓ Стол создан: {result['table_number']}")
+        safe_print(f"✓ Стол создан: {result['table_number']}")
         
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка создания стола: {e}")
+        safe_print(f"✗ Ошибка создания стола: {e}")
         return None
     
     finally:
@@ -549,7 +559,7 @@ def get_table_entry(table_id: int = None, table_number: str = None):
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка получения стола: {e}")
+        safe_print(f"✗ Ошибка получения стола: {e}")
         return None
     
     finally:
@@ -592,7 +602,7 @@ def list_tables_entries(status: str = None, location: str = None,
         return results
         
     except Exception as e:
-        print(f"✗ Ошибка получения списка столов: {e}")
+        safe_print(f"✗ Ошибка получения списка столов: {e}")
         return []
     
     finally:
@@ -629,12 +639,12 @@ def update_table_entry(table_id: int, **kwargs):
                                 id_column='table_id', returning='*')
         
         if result:
-            print(f"✓ Стол {table_id} обновлен")
+            safe_print(f"✓ Стол {table_id} обновлен")
         
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка обновления стола: {e}")
+        safe_print(f"✗ Ошибка обновления стола: {e}")
         return None
     
     finally:
@@ -661,14 +671,14 @@ def delete_table_entry(table_id: int):
                                 id_column='table_id', returning='table_id')
         
         if result:
-            print(f"✓ Стол {table_id} удален")
+            safe_print(f"✓ Стол {table_id} удален")
             return True
         
         return False
         
     except Exception as e:
-        print(f"✗ Ошибка удаления стола: {e}")
-        print("  Возможно, есть активные бронирования для этого стола")
+        safe_print(f"✗ Ошибка удаления стола: {e}")
+        safe_print("  Возможно, есть активные бронирования для этого стола")
         return False
     
     finally:
@@ -707,7 +717,7 @@ def get_available_tables(guests_count: int, location: str = None):
         return suitable_tables
         
     except Exception as e:
-        print(f"✗ Ошибка получения доступных столов: {e}")
+        safe_print(f"✗ Ошибка получения доступных столов: {e}")
         return []
     
     finally:
@@ -786,18 +796,18 @@ def check_table_availability(table_id: int, booking_date, duration_minutes: int,
         
         if conflicts:
             # Есть конфликтующие бронирования
-            print(f"✗ Стол {table_id} занят на указанное время")
-            print(f"  Найдено {len(conflicts)} пересекающихся бронирований:")
+            safe_print(f"✗ Стол {table_id} занят на указанное время")
+            safe_print(f"  Найдено {len(conflicts)} пересекающихся бронирований:")
             for c in conflicts:
-                print(f"  - Бронь #{c['booking_id']}: {c['booking_date']} - {c['end_time']}, статус: {c['status']}")
+                safe_print(f"  - Бронь #{c['booking_id']}: {c['booking_date']} - {c['end_time']}, статус: {c['status']}")
             return False, conflicts
         else:
             # Стол свободен
-            print(f"✓ Стол {table_id} доступен на {booking_date} ({duration_minutes} мин)")
+            safe_print(f"✓ Стол {table_id} доступен на {booking_date} ({duration_minutes} мин)")
             return True, []
         
     except Exception as e:
-        print(f"✗ Ошибка проверки доступности стола: {e}")
+        safe_print(f"✗ Ошибка проверки доступности стола: {e}")
         return False, []
     
     finally:
@@ -850,7 +860,44 @@ def create_booking(user_id: int, table_id: int, booking_date,
         if not is_available:
             error_msg = f"Стол {table_id} недоступен на указанное время. "
             error_msg += f"Найдено {len(conflicts)} пересекающихся бронирований."
-            print(f"✗ {error_msg}")
+            
+            # Добавляем детали конфликтующих бронирований
+            if conflicts:
+                error_msg += "\n\nКонфликтующие бронирования:"
+                for i, conflict in enumerate(conflicts[:5], 1):  # Показываем до 5 конфликтов
+                    conflict_date = conflict.get('booking_date', '')
+                    end_time = conflict.get('end_time', '')
+                    conflict_status = conflict.get('status', '')
+                    booking_id = conflict.get('booking_id', '')
+                    
+                    # Форматируем даты для читаемости
+                    try:
+                        if isinstance(conflict_date, str):
+                            from datetime import datetime
+                            conflict_date = datetime.fromisoformat(conflict_date.replace('Z', '+00:00'))
+                        if conflict_date:
+                            conflict_date_str = conflict_date.strftime('%d.%m.%Y %H:%M') if hasattr(conflict_date, 'strftime') else str(conflict_date)
+                        else:
+                            conflict_date_str = 'не указано'
+                    except:
+                        conflict_date_str = str(conflict_date) if conflict_date else 'не указано'
+                    
+                    try:
+                        if isinstance(end_time, str):
+                            from datetime import datetime
+                            end_time = datetime.fromisoformat(end_time.replace('Z', '+00:00'))
+                        if end_time:
+                            end_time_str = end_time.strftime('%H:%M') if hasattr(end_time, 'strftime') else str(end_time)
+                        else:
+                            end_time_str = 'не указано'
+                    except:
+                        end_time_str = str(end_time) if end_time else 'не указано'
+                    
+                    error_msg += f"\n{i}. Бронь #{booking_id}: {conflict_date_str} - {end_time_str} (статус: {conflict_status})"
+                if len(conflicts) > 5:
+                    error_msg += f"\n... и еще {len(conflicts) - 5} бронирований"
+            
+            safe_print(f"✗ {error_msg}")
             raise ValueError(error_msg)
         
         db = PostgresDriver()
@@ -890,12 +937,15 @@ def create_booking(user_id: int, table_id: int, booking_date,
         }
         
         result = db.insert('bookings', data, returning='*')
-        print(f"✓ Бронирование создано: #{result['booking_id']}")
+        safe_print(f"✓ Бронирование создано: #{result['booking_id']}")
         
         return result
         
+    except ValueError as e:
+        # Пробрасываем ValueError (ошибки валидации и доступности) дальше
+        raise
     except Exception as e:
-        print(f"✗ Ошибка создания бронирования: {e}")
+        safe_print(f"✗ Ошибка создания бронирования: {e}")
         return None
     
     finally:
@@ -923,7 +973,7 @@ def get_booking(booking_id: int):
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка получения бронирования: {e}")
+        safe_print(f"✗ Ошибка получения бронирования: {e}")
         return None
     
     finally:
@@ -964,7 +1014,7 @@ def list_bookings(user_id: int = None, table_id: int = None,
         return results
         
     except Exception as e:
-        print(f"✗ Ошибка получения списка бронирований: {e}")
+        safe_print(f"✗ Ошибка получения списка бронирований: {e}")
         return []
     
     finally:
@@ -1024,21 +1074,56 @@ def update_booking(booking_id: int, **kwargs):
                 )
                 
                 if not is_available:
-                    error_msg = f"Стол недоступен на новое время. "
+                    error_msg = f"Стол {check_table_id} недоступен на указанное время. "
                     error_msg += f"Найдено {len(conflicts)} пересекающихся бронирований."
-                    print(f"✗ {error_msg}")
+                    
+                    # Добавляем детали конфликтующих бронирований
+                    if conflicts:
+                        error_msg += "\n\nКонфликтующие бронирования:"
+                        for i, conflict in enumerate(conflicts[:5], 1):  # Показываем до 5 конфликтов
+                            conflict_date = conflict.get('booking_date', '')
+                            end_time = conflict.get('end_time', '')
+                            conflict_status = conflict.get('status', '')
+                            booking_id = conflict.get('booking_id', '')
+                            
+                            # Форматируем даты для читаемости
+                            try:
+                                if isinstance(conflict_date, str):
+                                    conflict_date = datetime.fromisoformat(conflict_date.replace('Z', '+00:00'))
+                                if conflict_date:
+                                    conflict_date_str = conflict_date.strftime('%d.%m.%Y %H:%M') if hasattr(conflict_date, 'strftime') else str(conflict_date)
+                                else:
+                                    conflict_date_str = 'не указано'
+                            except:
+                                conflict_date_str = str(conflict_date) if conflict_date else 'не указано'
+                            
+                            try:
+                                if isinstance(end_time, str):
+                                    end_time = datetime.fromisoformat(end_time.replace('Z', '+00:00'))
+                                if end_time:
+                                    end_time_str = end_time.strftime('%H:%M') if hasattr(end_time, 'strftime') else str(end_time)
+                                else:
+                                    end_time_str = 'не указано'
+                            except:
+                                end_time_str = str(end_time) if end_time else 'не указано'
+                            
+                            error_msg += f"\n{i}. Бронь #{booking_id}: {conflict_date_str} - {end_time_str} (статус: {conflict_status})"
+                        if len(conflicts) > 5:
+                            error_msg += f"\n... и еще {len(conflicts) - 5} бронирований"
+                    
+                    safe_print(f"✗ {error_msg}")
                     raise ValueError(error_msg)
         
         result = db.update_by_id('bookings', booking_id, data, 
                                 id_column='booking_id', returning='*')
         
         if result:
-            print(f"✓ Бронирование {booking_id} обновлено")
+            safe_print(f"✓ Бронирование {booking_id} обновлено")
         
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка обновления бронирования: {e}")
+        safe_print(f"✗ Ошибка обновления бронирования: {e}")
         return None
     
     finally:
@@ -1065,13 +1150,13 @@ def delete_booking(booking_id: int):
                                 id_column='booking_id', returning='booking_id')
         
         if result:
-            print(f"✓ Бронирование {booking_id} удалено")
+            safe_print(f"✓ Бронирование {booking_id} удалено")
             return True
         
         return False
         
     except Exception as e:
-        print(f"✗ Ошибка удаления бронирования: {e}")
+        safe_print(f"✗ Ошибка удаления бронирования: {e}")
         return False
     
     finally:
@@ -1107,12 +1192,12 @@ def cancel_booking(booking_id: int, reason: str = None):
                                 id_column='booking_id', returning='*')
         
         if result:
-            print(f"✓ Бронирование {booking_id} отменено")
+            safe_print(f"✓ Бронирование {booking_id} отменено")
         
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка отмены бронирования: {e}")
+        safe_print(f"✗ Ошибка отмены бронирования: {e}")
         return None
     
     finally:
@@ -1154,12 +1239,12 @@ def confirm_booking(booking_id: int, confirmation_code: str = None):
                                 id_column='booking_id', returning='*')
         
         if result:
-            print(f"✓ Бронирование {booking_id} подтверждено. Код: {confirmation_code}")
+            safe_print(f"✓ Бронирование {booking_id} подтверждено. Код: {confirmation_code}")
         
         return result
         
     except Exception as e:
-        print(f"✗ Ошибка подтверждения бронирования: {e}")
+        safe_print(f"✗ Ошибка подтверждения бронирования: {e}")
         return None
     
     finally:
@@ -1216,7 +1301,7 @@ def get_table_schedule(table_id: int, date_from=None, date_to=None):
         return results if results else []
         
     except Exception as e:
-        print(f"✗ Ошибка получения расписания стола: {e}")
+        safe_print(f"✗ Ошибка получения расписания стола: {e}")
         return []
     
     finally:
@@ -1257,7 +1342,7 @@ def get_upcoming_bookings(days: int = 7):
         return results if results else []
         
     except Exception as e:
-        print(f"✗ Ошибка получения предстоящих бронирований: {e}")
+        safe_print(f"✗ Ошибка получения предстоящих бронирований: {e}")
         return []
     
     finally:
