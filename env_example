@@ -1,0 +1,13 @@
+# PostgreSQL Database Configuration
+# Скопируйте этот файл как .env и заполните своими данными
+
+# Адрес сервера базы данных
+DB_HOST=localhost   
+# Порт PostgreSQL (по умолчанию 5432)
+DB_PORT=5432
+# Имя базы данных
+DB_NAME=name
+# Имя пользователя
+DB_USER=user
+# Пароль
+DB_PASSWORD=password
